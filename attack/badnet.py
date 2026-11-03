@@ -52,6 +52,9 @@ def add_common_attack_args(parser):
     parser.add_argument('--pratio', type=float,
                         help='the poison rate '
                         )
+    # count-vs-ratio: exact poison count (subset options live in prototype.py)
+    parser.add_argument('--p_num', type=int,
+                        help='exact number of poisoned training images; overrides pratio')
     return parser
 
 
@@ -258,6 +261,10 @@ class BadNet(NormalCase):
             bd_train=bd_train_dataset_with_transform,
             bd_test=bd_test_dataset_with_transform,
             save_path=args.save_path,
+            # count-vs-ratio: saved so defenses rebuild the same subset and split
+            train_size=getattr(args, 'train_size', None),
+            subset_seed=getattr(args, 'subset_seed', None),
+            use_test_split=getattr(args, 'use_test_split', False),
         )
 
 

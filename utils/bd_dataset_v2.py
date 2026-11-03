@@ -89,6 +89,10 @@ class dataset_wrapper_with_transform(torch.utils.data.Dataset):
         # # https://stackoverflow.com/questions/47299243/recursionerror-when-python-copy-deepcopy
         # if attr == "__setstate__":
         #     raise AttributeError(attr)
+        # Windows DataLoader workers unpickle this object before wrapped_dataset is set;
+        # without this guard, looking up wrapped_dataset recurses forever.
+        if attr == 'wrapped_dataset' or attr.startswith('__'):
+            raise AttributeError(attr)
         if attr in self.__dict__:
             return getattr(self, attr)
         return getattr(self.wrapped_dataset, attr)

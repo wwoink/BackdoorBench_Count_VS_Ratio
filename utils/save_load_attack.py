@@ -26,7 +26,7 @@ from tqdm import tqdm
 from PIL import Image
 from utils.aggregate_block.model_trainer_generate import generate_cls_model
 
-from utils.aggregate_block.dataset_and_transform_generate import dataset_and_transform_generate
+from utils.aggregate_block.dataset_and_transform_generate import dataset_and_transform_generate, defense_clean_dataset_generate
 
 def summary_dict(input_dict):
     '''
@@ -195,7 +195,9 @@ def load_attack_result(
     save_path MUST have 'record' in its abspath, and data_path in attack result MUST have 'data' in its path!!!
     save_path : the path of "attack_result.pt"
     '''
-    load_file = torch.load(save_path)
+    # PyTorch >= 2.6 defaults to weights_only=True, which rejects the numpy objects in
+    # this file. attack_result.pt is written by our own attack run, so a full load is safe.
+    load_file = torch.load(save_path, weights_only=False)
 
     if all(key in load_file for key in ['model_name',
         'num_classes',
@@ -223,6 +225,11 @@ def load_attack_result(
         clean_setting.dataset_path = save_path[:save_path.index('record')] + clean_setting.dataset_path[clean_setting.dataset_path.index('data'):]
 
         clean_setting.img_size = load_file['img_size']
+
+        # count-vs-ratio: rebuild the same training subset and test split the attack used
+        clean_setting.train_size = load_file.get('train_size')
+        clean_setting.subset_seed = load_file.get('subset_seed')
+        clean_setting.use_test_split = load_file.get('use_test_split', False)
 
         train_dataset_without_transform, \
         train_img_transform, \
@@ -293,6 +300,15 @@ def load_attack_result(
                 'bd_train': bd_train_dataset_with_transform,
                 'bd_test': bd_test_dataset_with_transform,
             }
+
+        # count-vs-ratio: the fixed defense clean set, wrapped like clean_train so that
+        # defenses can use it in place of a fraction of the training data
+        if clean_setting.use_test_split:
+            load_dict['defense_clean'] = dataset_wrapper_with_transform(
+                defense_clean_dataset_generate(clean_setting),
+                train_img_transform,
+                train_label_transform,
+            )
 
         print(f"loading...")
 

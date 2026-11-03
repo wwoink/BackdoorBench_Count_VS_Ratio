@@ -135,6 +135,10 @@ class FinePrune(defense):
         parser.add_argument('--model', type=str, help='resnet18')
         parser.add_argument('--random_seed', type=int, help='random seed')
         parser.add_argument('--index', type=str, help='index of clean data')
+        parser.add_argument('--clean_source', type=str, default='train_ratio',
+                            choices=['train_ratio', 'test_holdout'],
+                            help='train_ratio: ratio of training data (BackdoorBench); '
+                                 'test_holdout: fixed 2,500-image set from the test split')
         parser.add_argument('--result_file', type=str, help='the location of result')
         parser.add_argument('--yaml_path', type=str, default="./config/defense/fp/config.yaml", help='the path of yaml')
 
@@ -157,7 +161,9 @@ class FinePrune(defense):
         args.img_size = (args.input_height, args.input_width, args.input_channel)
         args.dataset_path = f"{args.dataset_path}/{args.dataset}"
 
-        defense_save_path = "record" + os.path.sep + args.result_file + os.path.sep + "defense" + os.path.sep + "fp"
+        # count-vs-ratio: keep the fixed-clean-set run separate from the original setting
+        folder = 'fp_holdout' if getattr(args, 'clean_source', 'train_ratio') == 'test_holdout' else 'fp'
+        defense_save_path = "record" + os.path.sep + args.result_file + os.path.sep + "defense" + os.path.sep + folder
         # if os.path.exists(defense_save_path): 
         #     shutil.rmtree(defense_save_path)
         os.makedirs(defense_save_path, exist_ok = True)
@@ -238,16 +244,22 @@ class FinePrune(defense):
         args = self.args
         attack_result = self.attack_result
         # clean_train with subset
-        clean_train_dataset_with_transform = attack_result['clean_train']
+        # count-vs-ratio: 'test_holdout' uses the fixed 2,500-image clean set from the
+        # test split; 'train_ratio' is BackdoorBench's original ratio of the training data.
+        use_holdout = getattr(args, 'clean_source', 'train_ratio') == 'test_holdout'
+        clean_train_dataset_with_transform = attack_result['defense_clean' if use_holdout else 'clean_train']
         clean_train_dataset_without_transform = clean_train_dataset_with_transform.wrapped_dataset
         clean_train_dataset_without_transform = prepro_cls_DatasetBD_v2(
             clean_train_dataset_without_transform
         )
-        ran_idx = choose_index(args, len(clean_train_dataset_without_transform))
+        if use_holdout:
+            ran_idx = np.arange(len(clean_train_dataset_without_transform))
+        else:
+            ran_idx = choose_index(args, len(clean_train_dataset_without_transform))
         logging.info(f"get ran_idx for subset clean train dataset, (len={len(ran_idx)}), ran_idx:{ran_idx}")
-        clean_train_dataset_without_transform.subset(
-            choose_index(args, len(clean_train_dataset_without_transform))
-        )
+        # Upstream called choose_index a second time here, so the logged indices did not
+        # match the subset actually used; reuse ran_idx instead.
+        clean_train_dataset_without_transform.subset(ran_idx)
         clean_train_dataset_with_transform.wrapped_dataset = clean_train_dataset_without_transform
         log_index = args.defense_save_path + os.path.sep + 'index.txt'
         np.savetxt(log_index, ran_idx, fmt='%d')

@@ -65,6 +65,13 @@ class NormalCase:
         parser.add_argument('--git_hash', type=str,
                             help='git hash number, in order to find which version of code is used')
         parser.add_argument("--yaml_path", type=str, default="./config/attack/prototype/cifar10.yaml")
+        # count-vs-ratio options (see utils/count_vs_ratio.py)
+        parser.add_argument('--train_size', type=int,
+                            help='size N of the nested class-balanced training subset')
+        parser.add_argument('--subset_seed', type=int,
+                            help='seed that fixes which images form the nested subsets')
+        parser.add_argument('--use_test_split', action='store_true',
+                            help='evaluate on the 7,500-image evaluation split only')
         return parser
 
     def add_yaml_to_args(self, args):

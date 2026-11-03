@@ -22,6 +22,7 @@ from torchvision.datasets import ImageFolder
 from PIL import ImageFilter, Image
 
 from utils.bd_dataset import xy_iter
+from utils.count_vs_ratio import nested_balanced_subset, test_split
 
 
 def get_num_classes(dataset_name: str) -> int:
@@ -318,9 +319,34 @@ def dataset_and_transform_generate(args):
                 is_valid_file=is_valid_file,
             )
 
+    # count-vs-ratio: optional nested training subset and fixed test split
+    # (see utils/count_vs_ratio.py). Both are off unless explicitly requested.
+    train_size = getattr(args, 'train_size', None)
+    if train_size:
+        train_idx = nested_balanced_subset(
+            train_dataset_without_transform.targets, train_size, args.subset_seed)
+        train_dataset_without_transform = torch.utils.data.Subset(
+            train_dataset_without_transform, train_idx)
+    if getattr(args, 'use_test_split', False):
+        _, eval_idx = test_split(test_dataset_without_transform.targets)
+        test_dataset_without_transform = torch.utils.data.Subset(
+            test_dataset_without_transform, eval_idx)
+
     return train_dataset_without_transform, \
            train_img_transform, \
            train_label_transform, \
            test_dataset_without_transform, \
            test_img_transform, \
            test_label_transform
+
+
+def defense_clean_dataset_generate(args):
+    '''
+    count-vs-ratio: the fixed 2,500-image defense clean set, held out from the
+    CIFAR-10 test split. It never overlaps the evaluation set.
+    '''
+    from torchvision.datasets import CIFAR10
+    assert args.dataset == 'cifar10', "the fixed defense clean set is only defined for CIFAR-10"
+    test_full = CIFAR10(args.dataset_path, train=False, transform=None, download=True)
+    clean_idx, _ = test_split(test_full.targets)
+    return torch.utils.data.Subset(test_full, clean_idx)

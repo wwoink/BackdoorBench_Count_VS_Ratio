@@ -127,10 +127,16 @@ class ft(defense):
         #set the parameter for the ft defense
         parser.add_argument('--ratio', type=float, help='the ratio of clean data loader')
         parser.add_argument('--index', type=str, help='index of clean data')
+        parser.add_argument('--clean_source', type=str, default='train_ratio',
+                            choices=['train_ratio', 'test_holdout'],
+                            help='train_ratio: ratio of training data (BackdoorBench); '
+                                 'test_holdout: fixed 2,500-image set from the test split')
 
     def set_result(self, result_file):
         attack_file = 'record/' + result_file
-        save_path = 'record/' + result_file + '/defense/ft/'
+        # count-vs-ratio: keep the fixed-clean-set run separate from the original setting
+        folder = 'ft_holdout' if getattr(self.args, 'clean_source', 'train_ratio') == 'test_holdout' else 'ft'
+        save_path = 'record/' + result_file + '/defense/' + folder + '/'
         if not (os.path.exists(save_path)):
             os.makedirs(save_path)
         # assert(os.path.exists(save_path))    
@@ -208,14 +214,18 @@ class ft(defense):
         
 
         train_tran = get_transform(self.args.dataset, *([self.args.input_height,self.args.input_width]) , train = True)
-        clean_dataset = prepro_cls_DatasetBD_v2(self.result['clean_train'].wrapped_dataset)
+        # count-vs-ratio: 'test_holdout' uses the fixed 2,500-image clean set from the
+        # test split; 'train_ratio' is BackdoorBench's original ratio of the training data.
+        use_holdout = getattr(self.args, 'clean_source', 'train_ratio') == 'test_holdout'
+        clean_key = 'defense_clean' if use_holdout else 'clean_train'
+        clean_dataset = prepro_cls_DatasetBD_v2(self.result[clean_key].wrapped_dataset)
         data_all_length = len(clean_dataset)
-        ran_idx = choose_index(self.args, data_all_length) 
+        ran_idx = np.arange(data_all_length) if use_holdout else choose_index(self.args, data_all_length)
         log_index = self.args.log + 'index.txt'
         np.savetxt(log_index, ran_idx, fmt='%d')
         clean_dataset.subset(ran_idx)
         data_set_without_tran = clean_dataset
-        data_set_o = self.result['clean_train']
+        data_set_o = self.result[clean_key]
         data_set_o.wrapped_dataset = data_set_without_tran
         data_set_o.wrap_img_transform = train_tran
         # data_set_o = prepro_cls_DatasetBD_v2(

@@ -1,0 +1,9 @@
+# Environment
+.venv/
+__pycache__/
+*.pyc
+
+# Datasets and run outputs (large; never committed)
+data/
+record/*
+!record/readme.md
