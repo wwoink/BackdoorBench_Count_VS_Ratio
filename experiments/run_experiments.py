@@ -20,6 +20,7 @@ import argparse
 import datetime
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -156,6 +157,12 @@ def main():
         if args.dry_run:
             print('   ', ' '.join(cmd))
             continue
+        model_dir = os.path.join(RECORD, name)
+        if step in ('attack', 'clean') and os.path.isdir(model_dir):
+            # A training step that was interrupted leaves record/<name>/ without its
+            # result file; the attack scripts refuse an existing folder, so clear it.
+            print(f'    removing unfinished {model_dir}')
+            shutil.rmtree(model_dir)
         # Logs live outside record/<name>/: the attack scripts refuse an existing folder.
         log_dir = os.path.join(RECORD, 'logs', name)
         os.makedirs(log_dir, exist_ok=True)
